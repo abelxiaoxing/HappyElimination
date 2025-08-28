@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>美女消消气</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #ff9a9e 0%, #fad0c4 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Arial', sans-serif;
+        }
+        .game-container {
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            padding: 20px;
+            display: flex;
+            gap: 20px;
+        }
+        .board-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 {
+            color: #fff;
+            text-align: center;
+            font-size: 2.5em;
+            margin: 0 0 20px 0;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+        .score-board {
+            color: white;
+            font-size: 1.5em;
+            margin-bottom: 15px;
+        }
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, 80px);
+            grid-template-rows: repeat(8, 80px);
+            gap: 2px;
+            background-color: rgba(255, 255, 255, 0.1);
+            padding: 5px;
+            border-radius: 10px;
+        }
+        .cell {
+            width: 80px;
+            height: 80px;
+            background-size: cover;
+            background-position: center;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .cell.selected {
+            box-shadow: 0 0 0 3px yellow;
+        }
+        .cell.removed {
+            animation: shrinkAndFade 0.5s forwards;
+        }
+        @keyframes shrinkAndFade {
+            to {
+                transform: scale(0);
+                opacity: 0;
+            }
+        }
+        .controls {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-top: 15px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 1em;
+            background: linear-gradient(to right, #ff758c, #ff7eb3);
+            color: white;
+            border: none;
+            border-radius: 20px;
+            cursor: pointer;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
+        }
+        button:active {
+            transform: translateY(0);
+        }
+        .message-box {
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 15px;
+            padding: 20px;
+            width: 250px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .message-title {
+            font-size: 1.2em;
+            color: #333;
+            text-align: center;
+            margin-bottom: 15px;
+        }
+        .message-content {
+            font-size: 1em;
+            color: #555;
+            text-align: center;
+            min-height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        /* 新增计时器样式 */
+        .timer {
+            color: white;
+            font-size: 1.5em;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="board-container">
+            <h1>美女消消气</h1>
+            <div class="timer">Time: <span id="timer">60</span>s</div>
+            <div class="score-board">Score: <span id="score">0</span></div>
+            <div class="board" id="gameBoard"></div>
+            <div class="controls">
+                <button id="newGameBtn">新游戏</button>
+            </div>
+        </div>
+        <div class="message-box">
+            <div class="message-title">土味情话</div>
+            <div class="message-content" id="messageContent">点击开始游戏</div>
+        </div>
+    </div>
+
+    <!-- 音频元素 -->
+    <audio id="successSound" src="audio/success.mp3"></audio>
+    <audio id="backgroundMusic" src="audio/background.mp3" loop></audio>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const BOARD_SIZE = 8;
+            // 图片列表，需手动维护
+            const IMAGES = [
+                'img/1.png',
+                'img/2.png',
+                'img/3.png',
+                'img/4.png',
+                'img/5.png'
+                // 添加新图片: 'img/new_image.png',
+            ];
+
+            // 检查图片列表
+            if (IMAGES.length === 0) {
+                console.error("IMAGES 数组为空，请添加图片路径。");
+                alert("游戏资源加载失败，请检查图片文件。");
+                return;
+            }
+
+            const POINTS_PER_TILE = 10;
+            const GAME_TIME = 60; // 游戏时间（秒）
+            
+            let board = [];
+            let score = 0;
+            let selectedCell = null;
+            let timeLeft = GAME_TIME; // 剩余时间
+            let timerInterval = null; // 计时器ID
+            
+            // 音频元素
+            const successSound = document.getElementById('successSound');
+            const backgroundMusic = document.getElementById('backgroundMusic');
+            
+            const gameBoard = document.getElementById('gameBoard');
+            const scoreDisplay = document.getElementById('score');
+            const timerDisplay = document.getElementById('timer'); // 获取计时器显示元素
+            const newGameBtn = document.getElementById('newGameBtn');
+            const messageContent = document.getElementById('messageContent');
+            
+            const messages = [
+                "在宇宙坍缩的缝隙里，你的名字像光，慢慢把时间复原。",
+                "我用一生学会与你相遇，像河流反复练习抵达海。",
+                "你一笑，因果重排；我沉默，万物改写。",
+                "若风有骨，我愿借它替我抱你，直到词语失效。",
+                "你是黎明之前最晚的黑，因此所有星星都向你致敬。",
+                "我把心脏折成书签，夹在你今夜不经意的一页。",
+                "爱是无法证明的定理，而你是自明公理。",
+                "我们在同一口呼吸里漂流，彼此即彼岸。",
+                "若世界是镜，我愿做那一粒尘，刚好落在你眼里。",
+                "请把我的明天寄存在你怀里，等宇宙想通了再还。"
+            ];
+            
+            function initializeBoard() {
+                board = [];
+                gameBoard.innerHTML = '';
+                for (let row = 0; row < BOARD_SIZE; row++) {
+                    const rowArray = [];
+                    for (let col = 0; col < BOARD_SIZE; col++) {
+                        const randomImage = IMAGES[Math.floor(Math.random() * IMAGES.length)];
+                        const cell = document.createElement('div');
+                        cell.className = 'cell';
+                        cell.style.backgroundImage = `url(${randomImage})`;
+                        cell.dataset.row = row;
+                        cell.dataset.col = col;
+                        
+                        cell.addEventListener('click', () => handleCellClick(row, col));
+                        
+                        gameBoard.appendChild(cell);
+                        rowArray.push({
+                            element: cell,
+                            image: randomImage,
+                            isRemoved: false
+                        });
+                    }
+                    board.push(rowArray);
+                }
+            }
+            
+            function handleCellClick(row, col) {
+                // 如果游戏时间结束，则不允许再进行操作
+                if (timeLeft <= 0) return;
+                
+                if (board[row][col].isRemoved) return;
+                
+                if (!selectedCell) {
+                    selectedCell = { row, col };
+                    board[row][col].element.classList.add('selected');
+                    return;
+                }
+                
+                const prevRow = selectedCell.row;
+                const prevCol = selectedCell.col;
+                
+                if (isAdjacent(prevRow, prevCol, row, col)) {
+                    swapCells(prevRow, prevCol, row, col);
+                    
+                    if (hasMatches()) {
+                        processMatches();
+                    } else {
+                        // 没有匹配则交换回来
+                        swapCells(prevRow, prevCol, row, col);
+                    }
+                }
+                
+                board[prevRow][prevCol].element.classList.remove('selected');
+                selectedCell = null;
+            }
+            
+            function isAdjacent(row1, col1, row2, col2) {
+                const rowDiff = Math.abs(row1 - row2);
+                const colDiff = Math.abs(col1 - col2);
+                return (rowDiff === 1 && colDiff === 0) || (rowDiff === 0 && colDiff === 1);
+            }
+            
+            function swapCells(row1, col1, row2, col2) {
+                const tempImage = board[row1][col1].image;
+                board[row1][col1].image = board[row2][col2].image;
+                board[row2][col2].image = tempImage;
+                
+                board[row1][col1].element.style.backgroundImage = `url(${board[row1][col1].image})`;
+                board[row2][col2].element.style.backgroundImage = `url(${board[row2][col2].image})`;
+            }
+            
+            function hasMatches() {
+                return findMatches().length > 0;
+            }
+            
+            function findMatches() {
+                const matches = new Set();
+                
+                // 检查水平匹配
+                for (let row = 0; row < BOARD_SIZE; row++) {
+                    for (let col = 0; col < BOARD_SIZE - 2; col++) {
+                        const img = board[row][col].image;
+                        if (img && 
+                            img === board[row][col + 1].image && 
+                            img === board[row][col + 2].image) {
+                            
+                            let matchLength = 3;
+                            while (col + matchLength < BOARD_SIZE && board[row][col + matchLength].image === img) {
+                                matchLength++;
+                            }
+                            
+                            for (let i = 0; i < matchLength; i++) {
+                                matches.add(`${row},${col + i}`);
+                            }
+                            
+                            col += matchLength - 1;
+                        }
+                    }
+                }
+                
+                // 检查垂直匹配
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    for (let row = 0; row < BOARD_SIZE - 2; row++) {
+                        const img = board[row][col].image;
+                        if (img && 
+                            img === board[row + 1][col].image && 
+                            img === board[row + 2][col].image) {
+                            
+                            let matchLength = 3;
+                            while (row + matchLength < BOARD_SIZE && board[row + matchLength][col].image === img) {
+                                matchLength++;
+                            }
+                            
+                            for (let i = 0; i < matchLength; i++) {
+                                matches.add(`${row + i},${col}`);
+                            }
+                            
+                            row += matchLength - 1;
+                        }
+                    }
+                }
+                
+                return Array.from(matches).map(match => {
+                    const [row, col] = match.split(',').map(Number);
+                    return { row, col };
+                });
+            }
+            
+            function processMatches() {
+                let newMatches = findMatches();
+                
+                if (newMatches.length === 0) return;
+                
+                // 移除匹配的方块
+                newMatches.forEach(({ row, col }) => {
+                    if (!board[row][col].isRemoved) {
+                        board[row][col].isRemoved = true;
+                        board[row][col].element.classList.add('removed');
+                        score += POINTS_PER_TILE;
+                    }
+                });
+                
+                // 更新分数
+                scoreDisplay.textContent = score;
+                
+                // 播放成功音效
+                successSound.currentTime = 0;
+                successSound.play().catch(e => console.log("音频播放失败:", e));
+                
+                // 显示消息
+                showMessage();
+                
+                // 等待移除动画完成
+                setTimeout(() => {
+                    // 下落方块
+                    dropTiles();
+                    
+                    // 填充空位
+                    fillEmptySpaces();
+                    
+                    // 递归检查新匹配
+                    processMatches();
+                }, 500);
+            }
+            
+            function dropTiles() {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    let emptySpaces = 0;
+                    for (let row = BOARD_SIZE - 1; row >= 0; row--) {
+                        if (board[row][col].isRemoved) {
+                            emptySpaces++;
+                        } else if (emptySpaces > 0) {
+                            // 下移方块
+                            const newRow = row + emptySpaces;
+                            board[newRow][col].image = board[row][col].image;
+                            board[newRow][col].element.style.backgroundImage = `url(${board[newRow][col].image})`;
+                            board[newRow][col].isRemoved = false;
+                            board[newRow][col].element.classList.remove('removed');
+                            
+                            // 清除旧位置
+                            board[row][col].isRemoved = true;
+                            board[row][col].element.classList.add('removed');
+                        }
+                    }
+                }
+            }
+            
+            function fillEmptySpaces() {
+                for (let row = 0; row < BOARD_SIZE; row++) {
+                    for (let col = 0; col < BOARD_SIZE; col++) {
+                        if (board[row][col].isRemoved) {
+                            const randomImage = IMAGES[Math.floor(Math.random() * IMAGES.length)];
+                            board[row][col].image = randomImage;
+                            board[row][col].isRemoved = false;
+                            board[row][col].element.style.backgroundImage = `url(${randomImage})`;
+                            board[row][col].element.classList.remove('removed');
+                        }
+                    }
+                }
+            }
+            
+            function showMessage() {
+                const randomMessage = messages[Math.floor(Math.random() * messages.length)];
+                messageContent.textContent = randomMessage;
+            }
+            
+            function resetGame() {
+                // 重置游戏状态
+                score = 0;
+                timeLeft = GAME_TIME;
+                scoreDisplay.textContent = score;
+                timerDisplay.textContent = timeLeft; // 重置计时器显示
+                messageContent.textContent = "点击开始游戏";
+                selectedCell = null;
+                
+                // 启用游戏板点击事件
+                gameBoard.style.pointerEvents = 'auto';
+                
+                // 清除旧的计时器
+                if (timerInterval) {
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+                }
+                
+                // 初始化游戏板
+                initializeBoard();
+                
+                // 启动计时器
+                startTimer();
+                
+                // 播放背景音乐
+                backgroundMusic.currentTime = 0;
+                backgroundMusic.play().catch(e => console.log("背景音乐播放失败:", e));
+            }
+            
+            function startTimer() {
+                // 启动倒计时
+                timerInterval = setInterval(() => {
+                    timeLeft--;
+                    timerDisplay.textContent = timeLeft;
+                    
+                    if (timeLeft <= 0) {
+                        // 时间到，结束游戏
+                        clearInterval(timerInterval);
+                        timerInterval = null;
+                        messageContent.textContent = "游戏结束!";
+                        // 禁用游戏板点击事件
+                        gameBoard.style.pointerEvents = 'none';
+                        
+                        // 停止背景音乐
+                        backgroundMusic.pause();
+                    }
+                }, 1000);
+            }
+            
+            newGameBtn.addEventListener('click', resetGame);
+            
+            // 初始化游戏
+            resetGame();
+        });
+    </script>
+</body>
+</html>
